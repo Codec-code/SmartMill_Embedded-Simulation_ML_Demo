@@ -1,0 +1,5 @@
+[wokwi]
+version = 1
+firmware = 'SmartMill_Edge_Node/.pio/build/esp32dev/firmware.bin'
+elf = 'SmartMill_Edge_Node/.pio/build/esp32dev/firmware.elf'
+diagram = 'diagram.json'

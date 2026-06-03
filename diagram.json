@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "author": "SmartMill Uganda - Full Edge Node",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": -4.76, "attrs": {} },
+    { "type": "wokwi-mpu6050", "id": "mpu", "top": 0, "left": -100, "attrs": {} },
+    { "type": "board-ssd1306", "id": "oled", "top": 243.14, "left": 115.43, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": 120, "left": -100, "attrs": { "label": "Motor Load (ACS712)" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:GND.1", "mpu:GND", "black", [] ],
+    [ "esp:3V3", "mpu:VCC", "red", [] ],
+    [ "esp:21", "mpu:SDA", "green", [] ],
+    [ "esp:22", "mpu:SCL", "blue", [] ],
+    [ "oled:VCC", "esp:3V3", "red", [] ],
+    [ "oled:GND", "esp:GND", "black", [] ],
+    [ "oled:SDA", "esp:21", "green", [] ],
+    [ "oled:SCL", "esp:22", "blue", [] ],
+    [ "pot1:GND", "esp:GND.1", "black", [] ],
+    [ "pot1:VCC", "esp:3V3", "red", [] ],
+    [ "pot1:SIG", "esp:34", "orange", [] ]
+  ],
+  "dependencies": {}
+}

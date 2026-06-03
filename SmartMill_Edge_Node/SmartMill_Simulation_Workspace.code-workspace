@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"name": "SmartMill_Simulation",
+			"path": ".."
+		},
+		{
+			"name": "SmartMill_Edge_Node",
+			"path": "."
+		}
+	],
+	"settings": {}
+}

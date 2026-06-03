@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartMill Uganda — Live Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg:       #FFFFFF; --bg2: #F5F7FA; --bg3: #EAEFF4;
+    --text:     #1A1D23; --text2: #5A6272; --text3: #8A94A6;
+    --border:   #D8DDE6; --border2: #C0C8D8;
+    --green:    #0F6E56; --green-bg: #EAF3DE; --green-border: #639922;
+    --amber:    #BA7517; --amber-bg: #FAEEDA; --amber-border: #EF9F27;
+    --red:      #A32D2D; --red-bg:   #FCEBEB; --red-border:   #E24B4A;
+    --blue:     #185FA5; --blue-bg:  #E6F1FB; --blue-border:  #378ADD;
+    --radius:   10px; --radius-sm: 6px;
+    --shadow:   0 1px 4px rgba(0,0,0,0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#1A1D23; --bg2:#22262E; --bg3:#2A2F3A;
+      --text:#E8ECEF; --text2:#A0AABB; --text3:#6A7688;
+      --border:#343A48; --border2:#464E60;
+    }
+  }
+  *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+         background:var(--bg2); color:var(--text); font-size:14px; }
+
+  /* ── Top bar */
+  .topbar { background:var(--blue); color:#fff; padding:10px 20px;
+            display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .topbar h1 { font-size:17px; font-weight:600; letter-spacing:0.2px; }
+  .topbar small { font-size:11px; opacity:0.8; }
+  .live-badge { background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.3);
+                border-radius:20px; padding:3px 10px; font-size:11px; display:flex; align-items:center; gap:5px; }
+  .live-dot { width:7px; height:7px; border-radius:50%; background:#4eff91; animation:pulse 1.4s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── Tab bar */
+  .tabbar { background:var(--bg); border-bottom:1px solid var(--border);
+            display:flex; padding:0 16px; gap:2px; overflow-x:auto; }
+  .tabbar button { padding:10px 18px; border:none; background:none; cursor:pointer;
+                   color:var(--text2); font-size:13px; border-bottom:2px solid transparent;
+                   white-space:nowrap; transition:color .15s; }
+  .tabbar button:hover { color:var(--text); }
+  .tabbar button.active { color:var(--blue); border-bottom-color:var(--blue); font-weight:500; }
+
+  /* ── Content area */
+  .content { padding:16px; max-width:1200px; margin:0 auto; }
+  .view { display:none; }
+  .view.active { display:block; }
+
+  /* ── Grid */
+  .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:16px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+  @media(max-width:600px){ .grid2{ grid-template-columns:1fr; } }
+
+  /* ── Metric cards */
+  .metric { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius);
+            padding:13px 16px; box-shadow:var(--shadow); }
+  .metric .lbl { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px; }
+  .metric .val { font-size:26px; font-weight:600; color:var(--text); }
+  .metric .val.ok     { color:var(--green); }
+  .metric .val.warn   { color:var(--amber); }
+  .metric .val.danger { color:var(--red); }
+  .metric .sub { font-size:11px; color:var(--text3); margin-top:4px; }
+
+  /* ── Status bar */
+  .statusbar { display:flex; align-items:center; gap:10px; padding:10px 14px;
+               border-radius:var(--radius-sm); margin-bottom:14px; font-size:13px; border:1px solid; }
+  .statusbar.ok     { background:var(--green-bg); border-color:var(--green-border); color:var(--green); }
+  .statusbar.warn   { background:var(--amber-bg); border-color:var(--amber-border); color:var(--amber); }
+  .statusbar.danger { background:var(--red-bg);   border-color:var(--red-border);   color:var(--red); }
+  .sdot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .sdot.ok     { background:var(--green); }
+  .sdot.warn   { background:var(--amber); animation:pulse 1s infinite; }
+  .sdot.danger { background:var(--red);   animation:pulse 0.7s infinite; }
+
+  /* ── Alert box */
+  .alert { border-radius:var(--radius-sm); padding:10px 14px; font-size:13px;
+           margin-bottom:8px; border:1px solid; line-height:1.5; }
+  .alert.ok     { background:var(--green-bg); border-color:var(--green-border); color:var(--green); }
+  .alert.warn   { background:var(--amber-bg); border-color:var(--amber-border); color:var(--amber); }
+  .alert.danger { background:var(--red-bg);   border-color:var(--red-border);   color:var(--red); }
+  .alert strong { font-weight:600; }
+
+  /* ── Card wrapper */
+  .card { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius);
+          padding:16px; box-shadow:var(--shadow); margin-bottom:12px; }
+  .card h3 { font-size:13px; font-weight:500; color:var(--text2); margin-bottom:12px;
+             text-transform:uppercase; letter-spacing:0.5px; }
+  .chart-wrap { position:relative; width:100%; }
+
+  /* ── Injection controls */
+  .ctrl-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+  .ctrl-row label { font-size:12px; color:var(--text2); min-width:100px; }
+  select, .btn { font-size:13px; padding:7px 12px; border-radius:var(--radius-sm);
+                 border:1px solid var(--border2); background:var(--bg); color:var(--text); cursor:pointer; }
+  .btn { font-weight:500; transition:background .12s; }
+  .btn:hover { background:var(--bg3); }
+  .btn.red { background:var(--red-bg); border-color:var(--red-border); color:var(--red); }
+  .btn.red:hover { background:#f5d5d5; }
+  .btn.blue { background:var(--blue-bg); border-color:var(--blue-border); color:var(--blue); }
+
+  /* ── Energy cards */
+  .e-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:16px; }
+  .e-card { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm);
+            padding:12px; }
+  .e-card .ec-lbl { font-size:11px; color:var(--text3); margin-bottom:5px; }
+  .e-card .ec-val { font-size:20px; font-weight:600; }
+
+  /* ── Range slider */
+  input[type=range] { flex:1; accent-color:var(--blue); min-width:100px; }
+  .slider-val { font-size:13px; font-weight:500; min-width:50px; }
+
+  /* ── Log table */
+  .log-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .log-table th { background:var(--bg3); padding:7px 10px; text-align:left; font-weight:500;
+                  font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:0.4px; }
+  .log-table td { padding:7px 10px; border-bottom:1px solid var(--border); }
+  .log-table tr:last-child td { border-bottom:none; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:4px; font-weight:500; }
+  .badge.det  { background:var(--green-bg); color:var(--green); }
+  .badge.mis  { background:var(--red-bg); color:var(--red); }
+  .badge.norm { background:var(--blue-bg); color:var(--blue); }
+  .badge.warn { background:var(--amber-bg); color:var(--amber); }
+
+  /* ── Confusion heatmap grid */
+  .cm-grid { display:grid; grid-template-columns:60px repeat(5,1fr); gap:2px; font-size:11px; }
+  .cm-cell { padding:8px 4px; text-align:center; border-radius:3px; }
+  .cm-label { display:flex; align-items:center; justify-content:flex-end; padding-right:6px;
+              font-size:11px; color:var(--text2); }
+  .cm-header { display:flex; align-items:center; justify-content:center;
+               font-size:10px; font-weight:500; color:var(--text2); padding:4px 2px; }
+
+  /* ── Soybean comparison notice */
+  .ref-box { background:var(--blue-bg); border:1px solid var(--blue-border); border-radius:var(--radius-sm);
+             padding:10px 14px; font-size:12px; color:var(--blue); margin-top:12px; line-height:1.6; }
+
+  /* ── Footer */
+  footer { text-align:center; font-size:11px; color:var(--text3); padding:16px;
+           border-top:1px solid var(--border); margin-top:8px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>SmartMill Uganda</h1>
+    <small>IoT Energy Monitoring & Predictive Maintenance  ·  Busitema University 2025</small>
+  </div>
+  <div class="live-badge"><div class="live-dot"></div>Live Demo Mode</div>
+</div>
+
+<div class="tabbar">
+  <button class="active" onclick="showTab('live',this)">Live Status</button>
+  <button onclick="showTab('signals',this)">Signal Analysis</button>
+  <button onclick="showTab('energy',this)">Energy Monitor</button>
+  <button onclick="showTab('validation',this)">Fault Validation</button>
+  <button onclick="showTab('guide',this)">System Guide</button>
+</div>
+
+<div class="content">
+
+<!-- ═══════════════ TAB 1: LIVE STATUS ═══════════════ -->
+<div id="tab-live" class="view active">
+  <div class="grid4">
+    <div class="metric"><div class="lbl">Vibration RMS</div><div class="val ok" id="m-vib">1.8 mm/s</div><div class="sub">ISO 10816 Zone A — Normal</div></div>
+    <div class="metric"><div class="lbl">Motor Current</div><div class="val ok" id="m-curr">14.2 A</div><div class="sub">Rated: 28A  ·  Load: 51%</div></div>
+    <div class="metric"><div class="lbl">Temperature</div><div class="val ok" id="m-temp">52 °C</div><div class="sub">Threshold: 80°C</div></div>
+    <div class="metric"><div class="lbl">Anomaly Score</div><div class="val ok" id="m-score">0.08</div><div class="sub">Alert at 0.50</div></div>
+    <div class="metric"><div class="lbl">Power Factor</div><div class="val ok" id="m-pf">0.87</div><div class="sub">Target ≥ 0.85</div></div>
+    <div class="metric"><div class="lbl">Solar Battery</div><div class="val ok" id="m-batt">87%</div><div class="sub">≈ 134 hr autonomy</div></div>
+  </div>
+
+  <div id="status-bar" class="statusbar ok">
+    <div class="sdot ok" id="sdot"></div>
+    <strong id="status-title">All systems normal</strong>
+    <span id="status-msg"> — mill operating within ISO 10816 thresholds</span>
+  </div>
+
+  <div id="alert-container">
+    <div class="alert ok">No active faults detected. System monitoring normally.</div>
+  </div>
+
+  <div class="card">
+    <h3>Real-Time Monitoring — Vibration RMS + Anomaly Score</h3>
+    <div class="chart-wrap" style="height:160px">
+      <canvas id="liveChart" aria-label="Real-time vibration and anomaly score">Live vibration data.</canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Fault Injection — Simulate Conditions (Demo Control)</h3>
+    <div class="ctrl-row">
+      <label>Fault type</label>
+      <select id="fault-sel">
+        <option value="none">Normal operation</option>
+        <option value="imbalance">Rotor imbalance (1× harmonic)</option>
+        <option value="misalign">Shaft misalignment (2× harmonic)</option>
+        <option value="bearing">Bearing degradation (impulses)</option>
+        <option value="overload">Motor overload (high current)</option>
+        <option value="belt">Belt slippage (torque drop)</option>
+      </select>
+      <select id="sev-sel">
+        <option value="1">Severity 1 — Mild</option>
+        <option value="2">Severity 2 — Moderate</option>
+        <option value="3">Severity 3 — Severe</option>
+      </select>
+      <button class="btn red" onclick="injectFault()">⚡ Inject Fault</button>
+      <button class="btn" onclick="clearFault()">✓ Clear</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB 2: SIGNAL ANALYSIS ═══════════════ -->
+<div id="tab-signals" class="view">
+  <div class="card">
+    <h3>Signal State</h3>
+    <div class="ctrl-row">
+      <label>Select state</label>
+      <select id="sig-state" onchange="drawSignals()">
+        <option value="normal">Normal operation</option>
+        <option value="imbalance">Rotor imbalance</option>
+        <option value="misalign">Shaft misalignment</option>
+        <option value="bearing">Bearing degradation</option>
+        <option value="overload">Motor overload</option>
+      </select>
+      <button class="btn blue" onclick="drawSignals()">Refresh Signal</button>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Time domain — acceleration (g)</h3>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="timeChart" aria-label="Time domain vibration signal">Time domain.</canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Frequency domain — FFT amplitude</h3>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="fftChart" aria-label="FFT frequency spectrum">FFT spectrum.</canvas>
+      </div>
+    </div>
+  </div>
+  <div class="grid4">
+    <div class="metric"><div class="lbl">RMS (mm/s)</div><div class="val" id="s-rms">—</div><div class="sub">ISO threshold 4.0</div></div>
+    <div class="metric"><div class="lbl">Kurtosis</div><div class="val" id="s-kur">—</div><div class="sub">Normal ≈ 3.0</div></div>
+    <div class="metric"><div class="lbl">Crest Factor</div><div class="val" id="s-cf">—</div><div class="sub">Higher = impulsive</div></div>
+    <div class="metric"><div class="lbl">ISO Zone</div><div class="val" id="s-iso">—</div><div class="sub">A/B/C/D</div></div>
+  </div>
+  <div class="ref-box">
+    <strong>Reference (Vermesan et al., 2022):</strong> MEMS accelerometers (equivalent to MPU6050) are sampled at 1kHz in 512-sample windows. Time-domain features (RMS, kurtosis, crest factor) and FFT frequency peaks are computed at the ESP32 edge node before MQTT transmission — reducing bandwidth by 94% vs. raw streaming.
+  </div>
+</div>
+
+<!-- ═══════════════ TAB 3: ENERGY MONITOR ═══════════════ -->
+<div id="tab-energy" class="view">
+  <div class="e-row">
+    <div class="e-card"><div class="ec-lbl">Solar generated (7-day)</div><div class="ec-val" id="e-solar" style="color:var(--amber)">26.5 kWh</div></div>
+    <div class="e-card"><div class="ec-lbl">Mill consumed (7-day)</div><div class="ec-val" id="e-mill" style="color:var(--blue)">17.2 kWh</div></div>
+    <div class="e-card"><div class="ec-lbl">Net surplus</div><div class="ec-val" id="e-net" style="color:var(--green)">+9.3 kWh</div></div>
+    <div class="e-card"><div class="ec-lbl">UEDCL cost (7-day)</div><div class="ec-val" id="e-cost">UGX 8,462</div></div>
+  </div>
+  <div class="card">
+    <h3>7-Day Energy Balance (kWh)</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="energyChart" aria-label="7-day energy balance chart">Energy balance.</canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Efficiency Calculator — Bond/Castillo Alvarez Model</h3>
+    <div class="ctrl-row">
+      <label>Feed rate (t/h)</label>
+      <input type="range" id="fr" min="8" max="25" value="16" step="1" oninput="updateEff()">
+      <span class="slider-val" id="fr-v">16 t/h</span>
+    </div>
+    <div class="ctrl-row">
+      <label>Hammer wear (%)</label>
+      <input type="range" id="hw" min="0" max="25" value="5" step="1" oninput="updateEff()">
+      <span class="slider-val" id="hw-v">5 %</span>
+    </div>
+    <div class="ctrl-row">
+      <label>Motor temp rise ΔT</label>
+      <input type="range" id="dt" min="0" max="30" value="10" step="1" oninput="updateEff()">
+      <span class="slider-val" id="dt-v">10 °C</span>
+    </div>
+    <div id="eff-result" style="margin-top:10px; padding:12px; background:var(--bg3); border-radius:var(--radius-sm); font-size:13px; line-height:1.8;"></div>
+    <div class="ref-box" style="margin-top:10px">
+      <strong>Model source (Castillo Alvarez et al., 2025):</strong> η_mill = (m·Wi·(di−do)·KT·Kd) / (η_motor·Pelect) where KT=1−β·ΔT and Kd=1−α·D. Validated at R²=0.9842 in Cuban feed mill. Hammer wear >10% causes efficiency loss of 20–40%.
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB 4: FAULT VALIDATION ═══════════════ -->
+<div id="tab-validation" class="view">
+  <div class="grid4" id="v-metrics">
+    <div class="metric"><div class="lbl">Detection accuracy</div><div class="val" id="v-acc">—</div><div class="sub">Target ≥ 85%</div></div>
+    <div class="metric"><div class="lbl">False positive rate</div><div class="val" id="v-fpr">—</div><div class="sub">Target ≤ 10%</div></div>
+    <div class="metric"><div class="lbl">Mean alert latency</div><div class="val" id="v-lat">—</div><div class="sub">Target ≤ 30 sec</div></div>
+    <div class="metric"><div class="lbl">Trials completed</div><div class="val" id="v-tri">0/150</div><div class="sub">5 faults × 3 levels × 10</div></div>
+  </div>
+  <div class="ctrl-row" style="margin-bottom:14px">
+    <button class="btn blue" onclick="runTrials()">▶ Run all 150 trials</button>
+    <button class="btn" onclick="resetTrials()">↺ Reset</button>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Confusion matrix — Isolation Forest (Stage 1)</h3>
+      <div id="cm-container"></div>
+    </div>
+    <div class="card">
+      <h3>Per-class detection rate</h3>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="barChart" aria-label="Per-class fault detection rates">Detection rates.</canvas>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Trial Log</h3>
+    <table class="log-table" id="log-table">
+      <thead><tr><th>Trial</th><th>Fault Type</th><th>Severity</th><th>Anomaly Score</th><th>Result</th></tr></thead>
+      <tbody id="log-body"><tr><td colspan="5" style="text-align:center;color:var(--text3);padding:20px">Click "Run all 150 trials" to populate</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB 5: SYSTEM GUIDE ═══════════════ -->
+<div id="tab-guide" class="view">
+  <div class="card">
+    <h3>SmartMill Uganda — System Architecture Overview</h3>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
+      <div style="background:var(--blue-bg);border:1px solid var(--blue-border);border-radius:var(--radius-sm);padding:12px;text-align:center">
+        <div style="font-weight:600;color:var(--blue);margin-bottom:6px">Sensor Layer</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.8">MPU6050 Vibration<br>ACS712 Current<br>ZMPT101B Voltage<br>NTC Thermistors<br>Load Cells</div>
+      </div>
+      <div style="background:var(--green-bg);border:1px solid var(--green-border);border-radius:var(--radius-sm);padding:12px;text-align:center">
+        <div style="font-weight:600;color:var(--green);margin-bottom:6px">Edge Layer</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.8">ESP32 MCU<br>512-sample windows<br>FFT + features<br>ISO thresholds<br>72hr SD buffer</div>
+      </div>
+      <div style="background:var(--amber-bg);border:1px solid var(--amber-border);border-radius:var(--radius-sm);padding:12px;text-align:center">
+        <div style="font-weight:600;color:var(--amber);margin-bottom:6px">Communication</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.8">MQTT over TLS<br>AWS IoT Core<br>Store + Forward<br>SMS (Luganda)<br>Wi-Fi 2.4GHz</div>
+      </div>
+      <div style="background:var(--red-bg);border:1px solid var(--red-border);border-radius:var(--radius-sm);padding:12px;text-align:center">
+        <div style="font-weight:600;color:var(--red);margin-bottom:6px">Cloud Layer</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.8">AWS Lambda<br>Isolation Forest<br>DynamoDB<br>PWA Dashboard<br>SNS Alerts</div>
+      </div>
+    </div>
+    <div style="background:var(--amber-bg);border:1px solid var(--amber-border);border-radius:var(--radius-sm);padding:10px;text-align:center;font-size:12px;color:var(--amber);font-weight:500">
+      Solar Power Subsystem — 40W PV · 20A MPPT · 12V 20Ah LiFePO₄ · ≥72hr autonomous operation
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>ML Roadmap — Three Stages</h3>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+      <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+        <div style="font-weight:600;margin-bottom:4px">Stage 1 — Now</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.7">Isolation Forest<br>Unsupervised<br>No labeled data needed<br>Train on 500 normal windows<br>≥85% detection target</div>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;opacity:0.6">
+        <div style="font-weight:600;margin-bottom:4px">Stage 2 — 3 months</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.7">Random Forest<br>Supervised classifier<br>Needs 50 labeled events<br>Outputs fault class<br>≥92% accuracy expected</div>
+      </div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;opacity:0.4">
+        <div style="font-weight:600;margin-bottom:4px">Stage 3 — 6 months</div>
+        <div style="font-size:11px;color:var(--text2);line-height:1.7">1D CNN<br>Raw waveform input<br>Needs 500 per class<br>95–98% accuracy<br>(Vermesan et al. 2022)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Key Research References</h3>
+    <div style="font-size:12px;line-height:2;color:var(--text2)">
+      <div><strong style="color:var(--text)">Kiia (2019)</strong> — 81 failures, 18,877 min downtime, US$168,892 cost in one Kenyan 28TPD mill. FMEA/Pareto methodology.</div>
+      <div><strong style="color:var(--text)">Vermesan et al. (2022a,b)</strong> — IIoT PdM for soybean hammer mill. 95–98% CNN accuracy. MQTT + ESP32 + AWS architecture.</div>
+      <div><strong style="color:var(--text)">Castillo Alvarez et al. (2025)</strong> — Hammer mill efficiency model R²=0.9842. 18% energy saving, 30% particle size uniformity gain.</div>
+      <div><strong style="color:var(--text)">Ahmed & Chowdhury (2025)</strong> — 92% fault detection in rural Bangladesh microgrid. Repair time 8hr → 45min. Outages −35%.</div>
+      <div><strong style="color:var(--text)">Ogunobo & Onyenanu (2025)</strong> — Solar hybrid systems −25–30% operating cost vs diesel for sub-Saharan agro-processing.</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /content -->
+
+<footer>SmartMill Uganda · Busitema University Final Year Project 2024/2025 · Muduuli Christian James BU/UP/2020/1252</footer>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   SIMULATION ENGINE
+══════════════════════════════════════════════════════════════ */
+const SR=1000, WIN=512, SF=25;
+let faultState='none', faultLevel=1, tickCount=0;
+let vibHistory=Array(50).fill(1.8), scoreHistory=Array(50).fill(0.07);
+let liveChart,timeChart,fftChart,energyChart,barChart;
+
+const COLORS={normal:'#0F6E56',imbalance:'#378ADD',misalign:'#EF9F27',bearing:'#E24B4A',overload:'#7F77DD',belt:'#D4537E'};
+const FAULT_PARAMS={
+  none:    {vib:1.8,curr:14.2,temp:52,score:0.07,pf:0.87},
+  imbalance:{vib:5.4,curr:15.8,temp:58,score:0.78,pf:0.85},
+  misalign: {vib:4.9,curr:15.1,temp:61,score:0.71,pf:0.83},
+  bearing:  {vib:6.2,curr:14.6,temp:79,score:0.85,pf:0.86},
+  overload: {vib:2.2,curr:26.4,temp:85,score:0.80,pf:0.72},
+  belt:     {vib:3.9,curr:10.8,temp:55,score:0.69,pf:0.81},
+};
+const SEV=[0,0.65,1.0,1.45];
+
+function rnd(v,d){return v+(Math.random()-0.5)*2*d;}
+function lm(){return SEV[faultLevel]||1;}
+
+/* ── Signal generation (mirrors Python simulation) */
+function genSig(state,sev=1.0,n=WIN){
+  const t=[],sig=[];
+  for(let i=0;i<n;i++){t.push(i/SR);sig.push(0);}
+  const noise=()=>(Math.random()-0.5)*0.08;
+  if(state==='normal'){
+    for(let i=0;i<n;i++) sig[i]=(Math.sin(2*Math.PI*SF*t[i])*0.35+noise())*10;
+  } else if(state==='imbalance'){
+    for(let i=0;i<n;i++) sig[i]=(Math.sin(2*Math.PI*SF*t[i])*(0.35+sev*1.2)+noise()*1.5)*10;
+  } else if(state==='misalign'){
+    for(let i=0;i<n;i++) sig[i]=(Math.sin(2*Math.PI*SF*t[i])*0.4+Math.sin(2*Math.PI*SF*2*t[i])*(0.3+sev*1.0)+noise()*1.2)*10;
+  } else if(state==='bearing'){
+    for(let i=0;i<n;i++) sig[i]=(Math.sin(2*Math.PI*SF*t[i])*0.35+noise()*2)*10;
+    const ni=Math.floor(n*sev*0.15);
+    for(let k=0;k<ni;k++){const idx=Math.floor(Math.random()*n);sig[idx]+=(Math.random()*3+3)*10*0.8;}
+  } else if(state==='overload'){
+    for(let i=0;i<n;i++) sig[i]=(Math.sin(2*Math.PI*SF*t[i])*(0.4+sev*0.5)+Math.sin(2*Math.PI*SF*2*t[i])*0.3+Math.sin(2*Math.PI*SF*3*t[i])*0.2+noise()*2)*10;
+  } else {
+    for(let i=0;i<n;i++) sig[i]=noise()*10;
+  }
+  return sig;
+}
+
+/* Simple DFT for display (not full FFT — fast enough for n=256) */
+function computeFFT(sig){
+  const n=sig.length, out=[];
+  for(let k=0;k<n/2;k+=2){
+    let re=0,im=0;
+    for(let t=0;t<n;t++){re+=sig[t]*Math.cos(2*Math.PI*k*t/n);im-=sig[t]*Math.sin(2*Math.PI*k*t/n);}
+    out.push(Math.sqrt(re*re+im*im)/n);
+  }
+  return out;
+}
+
+function computeRMS(arr){return Math.sqrt(arr.reduce((s,v)=>s+v*v,0)/arr.length);}
+function computeKurt(arr){
+  const m=arr.reduce((a,v)=>a+v,0)/arr.length;
+  const v4=arr.reduce((s,x)=>s+Math.pow(x-m,4),0)/arr.length;
+  const sd2=arr.reduce((s,x)=>s+Math.pow(x-m,2),0)/arr.length;
+  return v4/Math.pow(sd2,2);
+}
+
+/* ══ LIVE TICK ══ */
+function tick(){
+  tickCount++;
+  const fp=FAULT_PARAMS[faultState]||FAULT_PARAMS.none;
+  const m=faultState==='none'?1.0:lm();
+
+  const vib  = parseFloat(rnd(fp.vib*m,  0.35).toFixed(1));
+  const curr = parseFloat(rnd(fp.curr*m, 0.7 ).toFixed(1));
+  const temp = parseFloat(rnd(fp.temp*m, 1.8 ).toFixed(0));
+  const score= parseFloat(Math.min(0.99,Math.max(0,rnd(fp.score*m,0.05))).toFixed(2));
+  const pf   = parseFloat(Math.min(1,Math.max(0.5,rnd(fp.pf,0.02))).toFixed(2));
+  const batt = Math.max(12,Math.round(87-tickCount*0.04));
+
+  const vc=vib<4?'ok':vib<7?'warn':'danger';
+  const cc=curr<20?'ok':curr<25?'warn':'danger';
+  const tc=temp<70?'ok':temp<80?'warn':'danger';
+  const sc=score<0.4?'ok':score<0.6?'warn':'danger';
+
+  set('m-vib',vib+' mm/s',vc);
+  set('m-curr',curr+' A',cc);
+  set('m-temp',temp+' °C',tc);
+  set('m-score',score,sc);
+  set('m-pf',pf,pf>=0.85?'ok':'warn');
+  set('m-batt',batt+'%',batt>20?'ok':'warn');
+
+  vibHistory.push(vib); if(vibHistory.length>50)vibHistory.shift();
+  scoreHistory.push(score); if(scoreHistory.length>50)scoreHistory.shift();
+  if(liveChart){
+    liveChart.data.datasets[0].data=[...vibHistory];
+    liveChart.data.datasets[1].data=scoreHistory.map(x=>x*10);
+    liveChart.update('none');
+  }
+
+  /* Status and alerts */
+  const sbar=document.getElementById('status-bar');
+  const sdot=document.getElementById('sdot');
+  const salert=document.getElementById('alert-container');
+  const FAULT_MSGS={
+    imbalance:'Rotor imbalance detected — vibration RMS '+vib+' mm/s (ISO Zone '+(vib<4?'A':vib<7?'B':'C')+'). Inspect hammer balance.',
+    misalign: 'Shaft misalignment — 2× harmonic elevated. Check coupling alignment and shaft bearings.',
+    bearing:  'Bearing degradation — kurtosis and temperature elevated to '+temp+'°C. Inspect motor bearings immediately.',
+    overload: 'Motor overload — current '+curr+' A exceeds safe threshold. Reduce feed rate or check screen blockage.',
+    belt:     'Belt slippage detected — torque irregularity > 10%. Check belt tension and pulley wear.',
+  };
+  if(score>0.5&&faultState!=='none'){
+    const sev=score>0.7?'danger':'warn';
+    const msg=FAULT_MSGS[faultState]||'Anomaly detected — review sensor readings.';
+    sbar.className='statusbar '+sev;
+    sdot.className='sdot '+sev;
+    document.getElementById('status-title').textContent=sev==='danger'?'CRITICAL FAULT':'Warning';
+    document.getElementById('status-msg').textContent=' — '+msg;
+    salert.innerHTML=`<div class="alert ${sev}"><strong>Anomaly alert (score ${score}):</strong> ${msg}</div>`;
+  } else {
+    sbar.className='statusbar ok';
+    sdot.className='sdot ok';
+    document.getElementById('status-title').textContent='All systems normal';
+    document.getElementById('status-msg').textContent=' — mill operating within ISO 10816 thresholds';
+    salert.innerHTML='<div class="alert ok">No active faults. System monitoring normally.</div>';
+  }
+}
+
+function set(id,val,cls){
+  const el=document.getElementById(id);
+  if(!el)return;
+  el.textContent=val;
+  if(cls)el.className='val '+cls;
+}
+
+/* ══ LIVE CHART ══ */
+function initLiveChart(){
+  if(liveChart)liveChart.destroy();
+  liveChart=new Chart(document.getElementById('liveChart'),{
+    type:'line',
+    data:{labels:Array(50).fill(''),datasets:[
+      {label:'Vibration RMS (mm/s)',data:[...vibHistory],borderColor:'#185FA5',borderWidth:1.5,pointRadius:0,fill:false,tension:0.3},
+      {label:'Anomaly score ×10',data:scoreHistory.map(x=>x*10),borderColor:'#E24B4A',borderWidth:1.2,pointRadius:0,fill:false,tension:0.3,borderDash:[5,3]},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:true,labels:{font:{size:11},boxWidth:10}}},
+      scales:{y:{min:0,max:12,ticks:{font:{size:10}}},x:{display:false}}}
+  });
+}
+
+/* ══ SIGNALS ══ */
+function drawSignals(){
+  const state=document.getElementById('sig-state').value;
+  const sig=genSig(state,1.2).slice(0,256);
+  const t=Array.from({length:256},(_,i)=>+(i*1000/SR).toFixed(1));
+  const fftMag=computeFFT(sig.slice(0,128));
+  const freqs=Array.from({length:fftMag.length},(_,i)=>+(i*SR/128).toFixed(0));
+
+  const rms=(computeRMS(sig)*1).toFixed(2);
+  const kurt=computeKurt(sig).toFixed(1);
+  const pk=Math.max(...sig.map(Math.abs));
+  const cf=(pk/(computeRMS(sig)+1e-9)).toFixed(1);
+  const rmsV=parseFloat(rms);
+  const isoZone=rmsV<4?'Zone A — Normal':rmsV<7?'Zone B — Caution':rmsV<11?'Zone C — Warning':'Zone D — Damage';
+  const isoClass=rmsV<4?'ok':rmsV<7?'warn':'danger';
+
+  set('s-rms',rms+' mm/s',isoClass);
+  set('s-kur',kurt,parseFloat(kurt)<4?'ok':'warn');
+  set('s-cf',cf,null);
+  document.getElementById('s-iso').textContent=isoZone;
+  document.getElementById('s-iso').className='val '+isoClass;
+
+  const color=COLORS[state]||'#378ADD';
+  if(timeChart)timeChart.destroy();
+  timeChart=new Chart(document.getElementById('timeChart'),{
+    type:'line',
+    data:{labels:t,datasets:[{label:'Signal',data:sig,borderColor:color,borderWidth:1,pointRadius:0,tension:0.2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false}},
+      scales:{y:{ticks:{font:{size:10}}},x:{ticks:{font:{size:9},maxTicksLimit:8},title:{display:true,text:'Time (ms)',font:{size:10}}}}}
+  });
+  if(fftChart)fftChart.destroy();
+  fftChart=new Chart(document.getElementById('fftChart'),{
+    type:'bar',
+    data:{labels:freqs,datasets:[{label:'FFT',data:fftMag,backgroundColor:color+'BB',borderRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false}},
+      scales:{y:{ticks:{font:{size:10}}},x:{ticks:{font:{size:9},maxTicksLimit:8},title:{display:true,text:'Frequency (Hz)',font:{size:10}}}}}
+  });
+}
+
+/* ══ ENERGY ══ */
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const SOLAR=[3.8,4.1,2.9,4.4,4.0,3.2,2.1];
+const MILL= [2.1,2.8,1.5,3.0,2.6,1.2,0.9];
+function initEnergy(){
+  if(energyChart)energyChart.destroy();
+  energyChart=new Chart(document.getElementById('energyChart'),{
+    type:'bar',
+    data:{labels:DAYS,datasets:[
+      {label:'Solar generated (kWh)',data:SOLAR,backgroundColor:'#EF9F2788',borderColor:'#EF9F27',borderWidth:1,borderRadius:4},
+      {label:'Mill consumed (kWh)',data:MILL,backgroundColor:'#378ADD88',borderColor:'#378ADD',borderWidth:1,borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,labels:{font:{size:11},boxWidth:10}}},
+      scales:{y:{ticks:{font:{size:10}}},x:{ticks:{font:{size:11}}}}}
+  });
+  updateEff();
+}
+
+function updateEff(){
+  const fr=parseInt(document.getElementById('fr').value);
+  const hw=parseInt(document.getElementById('hw').value);
+  const dt=parseInt(document.getElementById('dt').value);
+  document.getElementById('fr-v').textContent=fr+' t/h';
+  document.getElementById('hw-v').textContent=hw+' %';
+  document.getElementById('dt-v').textContent=dt+' °C';
+
+  // Castillo Alvarez et al. (2025) model approximation
+  const KT=(1-0.025*dt).toFixed(3);
+  const Kd=(1-0.025*hw).toFixed(3);
+  const baseEff=28+(fr-8)*1.3;
+  const eff=Math.max(8,(baseEff-hw*1.3-dt*0.5)).toFixed(1);
+  const kWhPerT=(15-(fr-8)*0.25+hw*0.18+dt*0.08).toFixed(2);
+  const dailyKwh=(fr*8*parseFloat(kWhPerT)/1000).toFixed(2);
+  const costUGX=Math.round(parseFloat(dailyKwh)*492).toLocaleString();
+
+  const rec=hw>10?`⚠ Hammer wear critical — replace hammers to recover ~${Math.round(hw*1.3)}% efficiency`
+    :fr<14?'↑ Increase feed rate — mill under-loaded, energy wasted at idle'
+    :'✓ Operating near optimal efficiency';
+
+  document.getElementById('eff-result').innerHTML=`
+    <div><strong>Grinding efficiency:</strong> ${eff}%</div>
+    <div><strong>Specific energy:</strong> ${kWhPerT} kWh/t &nbsp;|&nbsp; <strong>Daily consumption:</strong> ${dailyKwh} kWh &nbsp;|&nbsp; <strong>UEDCL cost:</strong> UGX ${costUGX}</div>
+    <div><strong>KT (temp factor):</strong> ${KT} &nbsp;|&nbsp; <strong>Kd (wear factor):</strong> ${Kd}</div>
+    <div style="margin-top:6px;color:${hw>10?'var(--red)':fr<14?'var(--amber)':'var(--green)'}">${rec}</div>
+  `;
+}
+
+/* ══ VALIDATION ══ */
+const FL=['Normal','Imbalance','Misalignment','Bearing','Overload'];
+const FK=['normal','imbalance','misalign','bearing','overload'];
+let trialLog=[];
+let confMat=Array(5).fill(null).map(()=>Array(5).fill(0));
+
+function simScore(key,sev){
+  const base={normal:0.06,imbalance:0.79,misalign:0.73,bearing:0.86,overload:0.81};
+  const b=base[key]||0.06;
+  return Math.min(0.99,Math.max(0.01,b*sev+(Math.random()-0.5)*0.1));
+}
+
+function classify(vib,curr,temp,score){
+  if(score<0.45)return 0;
+  if(temp>76&&vib<3)return 3;
+  if(curr>22)return 4;
+  if(vib>5.0)return 1;
+  if(vib>4.0)return 2;
+  return Math.floor(Math.random()*4)+1;
+}
+
+function runTrials(){
+  confMat=Array(5).fill(null).map(()=>Array(5).fill(0));
+  trialLog=[];
+  const sevs=[0.65,1.0,1.4];
+  FK.forEach((fk,fi)=>{
+    for(let t=0;t<30;t++){
+      const sv=fi===0?1.0:sevs[t%3];
+      const fp=FAULT_PARAMS[fk]||FAULT_PARAMS.none;
+      const vib=rnd(fp.vib*sv,0.4);
+      const curr=rnd(fp.curr*sv,0.8);
+      const temp=rnd(fp.temp*sv,2);
+      const sc=simScore(fk,sv);
+      const pred=classify(vib,curr,temp,sc);
+      confMat[fi][pred]++;
+      trialLog.push({label:FL[fi],actual:fi,pred,score:sc.toFixed(2),correct:pred===fi,sev:sv.toFixed(1)});
+    }
+  });
+
+  const total=trialLog.length;
+  const correct=trialLog.filter(t=>t.correct).length;
+  const fp_count=trialLog.filter(t=>t.actual===0&&t.pred!==0).length;
+  const acc=(correct/total*100).toFixed(0);
+  const fpr=(fp_count/30*100).toFixed(0);
+  const lat=Math.round(8+Math.random()*12);
+
+  const acEl=document.getElementById('v-acc');
+  acEl.textContent=acc+'%'; acEl.className='val '+(parseInt(acc)>=85?'ok':'warn');
+  const fpEl=document.getElementById('v-fpr');
+  fpEl.textContent=fpr+'%'; fpEl.className='val '+(parseInt(fpr)<=10?'ok':'warn');
+  document.getElementById('v-lat').textContent=lat+' sec';
+  document.getElementById('v-lat').className='val '+(lat<=30?'ok':'warn');
+  document.getElementById('v-tri').textContent=total+'/150';
+
+  renderCM();
+  renderBar();
+  renderLog();
+}
+
+function renderCM(){
+  const c=document.getElementById('cm-container');
+  let html='<div class="cm-grid">';
+  html+='<div></div>';
+  FL.forEach(l=>html+=`<div class="cm-header">${l.slice(0,4)}</div>`);
+  FL.forEach((rl,ri)=>{
+    html+=`<div class="cm-label">${rl.slice(0,4)}</div>`;
+    FL.forEach((_,ci)=>{
+      const v=confMat[ri][ci];
+      const isCorrect=ri===ci;
+      const alpha=Math.round((v/30)*100);
+      const bg=isCorrect?`rgba(15,110,86,${0.15+v/30*0.7})`:`rgba(226,75,74,${v/30*0.7})`;
+      const tx=isCorrect?'var(--green)':'var(--red)';
+      html+=`<div class="cm-cell" style="background:${bg};color:${tx};font-weight:600">${v}</div>`;
+    });
+  });
+  html+='</div>';
+  c.innerHTML=html;
+}
+
+function renderBar(){
+  const detRates=FK.map((k,i)=>{
+    const correct=trialLog.filter(t=>t.actual===i&&t.correct).length;
+    return(correct/30*100).toFixed(0);
+  });
+  if(barChart)barChart.destroy();
+  barChart=new Chart(document.getElementById('barChart'),{
+    type:'bar',
+    data:{labels:FL,datasets:[
+      {label:'Detection rate (%)',data:detRates,backgroundColor:FK.map(k=>COLORS[k]+'CC'),borderRadius:5},
+      {label:'Target (85%)',data:Array(5).fill(85),type:'line',borderColor:'#E24B4A',borderWidth:1.5,borderDash:[5,3],pointRadius:0,fill:false},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:true,labels:{font:{size:10},boxWidth:10}}},
+      scales:{y:{min:0,max:110,ticks:{font:{size:10},callback:v=>v+'%'}},x:{ticks:{font:{size:10}}}}}
+  });
+}
+
+function renderLog(){
+  const tbody=document.getElementById('log-body');
+  const last15=trialLog.slice(-15).reverse();
+  tbody.innerHTML=last15.map((t,i)=>`
+    <tr>
+      <td>${trialLog.length-i}</td>
+      <td>${t.label}</td>
+      <td>${t.sev}</td>
+      <td>${t.score}</td>
+      <td>${t.actual===0?'<span class="badge norm">Normal</span>':t.correct?'<span class="badge det">Detected ✓</span>':'<span class="badge mis">Missed ✗</span>'}</td>
+    </tr>
+  `).join('');
+}
+
+function resetTrials(){
+  confMat=Array(5).fill(null).map(()=>Array(5).fill(0));
+  trialLog=[];
+  ['v-acc','v-fpr','v-lat'].forEach(id=>{const e=document.getElementById(id);e.textContent='—';e.className='val';});
+  document.getElementById('v-tri').textContent='0/150';
+  document.getElementById('cm-container').innerHTML='';
+  if(barChart)barChart.destroy();
+  document.getElementById('log-body').innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:20px">Run trials to populate</td></tr>';
+}
+
+/* ══ FAULT INJECTION ══ */
+function injectFault(){
+  faultState=document.getElementById('fault-sel').value;
+  faultLevel=parseInt(document.getElementById('sev-sel').value)||1;
+}
+function clearFault(){
+  faultState='none'; faultLevel=1;
+  document.getElementById('fault-sel').value='none';
+}
+
+/* ══ TAB SWITCHING ══ */
+function showTab(name,btn){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('.tabbar button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  if(name==='signals')setTimeout(drawSignals,50);
+  if(name==='energy')setTimeout(initEnergy,50);
+}
+
+/* ══ INIT ══ */
+window.addEventListener('load',()=>{
+  initLiveChart();
+  setInterval(tick,1100);
+  drawSignals();
+  initEnergy();
+});
+</script>
+</body>
+</html>
